@@ -17,7 +17,6 @@ enum ShopItemType {
   }
 }
 
-/// Immutable shop catalog item entity (NFR-ARS-11).
 class ShopItem {
   const ShopItem({
     required this.id,
@@ -116,8 +115,6 @@ class ShopItem {
       energyRestore: (json['energyRestore'] as num?)?.toInt() ?? 0,
     );
   }
-
-  /// Catalog fallback definition by known item ID (e.g. for expedition rewards).
   static ShopItem? knownById(String itemId) {
     switch (itemId) {
       case GameRules.itemIdBiskuit:

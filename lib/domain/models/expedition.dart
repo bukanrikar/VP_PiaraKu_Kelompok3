@@ -1,6 +1,5 @@
 import 'pet.dart';
 
-/// Immutable expedition destination entity from ExpeditionService (NFR-ARS-11).
 class ExpeditionDestination {
   const ExpeditionDestination({
     required this.id,
@@ -63,8 +62,6 @@ class ExpeditionDestination {
     );
   }
 }
-
-/// Immutable running expedition entity (NFR-ARS-11).
 class Expedition {
   const Expedition({
     required this.id,

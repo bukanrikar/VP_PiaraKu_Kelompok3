@@ -1,8 +1,6 @@
 import '../constants/game_rules.dart';
 import 'shop_item.dart';
 
-/// Immutable inventory stack entity (NFR-ARS-11).
-/// [acquiredHours] records the entry hour of each unit (FIFO) to support TW-05.
 class InventoryItem {
   InventoryItem({
     required this.itemId,

@@ -1,6 +1,5 @@
 import '../constants/game_rules.dart';
 
-/// Derived health status of a pet (NFR-ARS-08: never stored as a field).
 enum PetStatus {
   sakit('Sakit'),
   lapar('Lapar'),
@@ -10,8 +9,6 @@ enum PetStatus {
   const PetStatus(this.label);
   final String label;
 }
-
-/// Derived growth stage of a pet (NFR-ARS-08: never stored as a field).
 enum PetStage {
   bayi('Bayi', GameRules.playCoinsBaby),
   remaja('Remaja', GameRules.playCoinsTeen),
@@ -22,7 +19,6 @@ enum PetStage {
   final int playCoins;
 }
 
-/// Immutable pet entity (NFR-ARS-11).
 class Pet {
   const Pet({
     required this.id,
@@ -51,7 +47,6 @@ class Pet {
   bool get isOnExpedition => expeditionEndHour != null;
   bool get isAtHome => expeditionEndHour == null;
 
-  /// Derived status checked top-to-bottom per Section 3.3.
   PetStatus get status {
     if (hunger >= GameRules.sickHungerThreshold ||
         happiness <= GameRules.sickHappinessThreshold) {
@@ -66,7 +61,6 @@ class Pet {
     return PetStatus.sehat;
   }
 
-  /// Derived growth stage per Section 3.3.
   PetStage get stage {
     if (ageHours >= GameRules.adultMinAgeHours &&
         carePoints >= GameRules.adultMinCarePoints) {

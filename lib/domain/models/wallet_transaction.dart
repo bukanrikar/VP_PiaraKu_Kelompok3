@@ -1,4 +1,3 @@
-/// Immutable wallet transaction record (NFR-ARS-11, FR-TKO-05).
 class WalletTransaction {
   const WalletTransaction({
     required this.id,

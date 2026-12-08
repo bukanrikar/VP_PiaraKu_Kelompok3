@@ -1,4 +1,4 @@
-/// Immutable pending expedition reward waiting to be claimed (NFR-ARS-11).
+
 class PendingReward {
   const PendingReward({
     required this.id,

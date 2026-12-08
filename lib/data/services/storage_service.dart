@@ -1,6 +1,4 @@
 import 'package:shared_preferences/shared_preferences.dart';
-
-/// Shared local persistence wrapper over `shared_preferences` (Section 3.2, NFR-DAT-01).
 class StorageService {
   StorageService([SharedPreferences? prefs]) : _prefs = prefs;
 

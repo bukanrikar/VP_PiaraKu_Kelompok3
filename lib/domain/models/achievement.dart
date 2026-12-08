@@ -1,4 +1,3 @@
-/// Immutable achievement entity (NFR-ARS-11, FR-PCP-01).
 class Achievement {
   const Achievement({
     required this.id,
