@@ -9,10 +9,9 @@ import '../services/storage_service.dart';
 
 class ExpeditionRepositoryImpl implements ExpeditionRepository {
   ExpeditionRepositoryImpl({
-    required StorageService storageService,
-    required ExpeditionService expeditionService,
-  }) : _storageService = storageService,
-       _expeditionService = expeditionService;
+    required this._storageService,
+    required this._expeditionService,
+  });
 
   static const _storageKey = 'expedition_repository_state_v1';
 
@@ -61,8 +60,7 @@ class ExpeditionRepositoryImpl implements ExpeditionRepository {
   }
 
   @override
-  Stream<List<Expedition>> watchActiveExpeditions() =>
-      _activeController.stream;
+  Stream<List<Expedition>> watchActiveExpeditions() => _activeController.stream;
 
   @override
   List<Expedition> getActiveExpeditions() =>
@@ -100,9 +98,7 @@ class ExpeditionRepositoryImpl implements ExpeditionRepository {
   }
 
   @override
-  Future<List<Expedition>> completeFinishedExpeditions(
-    int currentHour,
-  ) async {
+  Future<List<Expedition>> completeFinishedExpeditions(int currentHour) async {
     _ensureInitialized();
     final finished = _activeExpeditions
         .where((expedition) => expedition.endHour <= currentHour)
