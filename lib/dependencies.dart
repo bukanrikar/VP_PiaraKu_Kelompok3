@@ -3,16 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'data/repositories/game_clock_repository_impl.dart';
+import 'data/repositories/inventory_repository_impl.dart';
 import 'data/repositories/pet_repository_impl.dart';
+import 'data/repositories/shop_repository_impl.dart';
+import 'data/repositories/wallet_repository_impl.dart';
 import 'data/services/storage_service.dart';
-import 'domain/constants/game_rules.dart';
 import 'domain/models/achievement.dart';
 import 'domain/models/expedition.dart';
-import 'domain/models/inventory_item.dart';
-import 'domain/models/pending_reward.dart';
 import 'domain/models/pet.dart';
-import 'domain/models/shop_item.dart';
-import 'domain/models/wallet_transaction.dart';
 import 'domain/repositories/achievement_repository.dart';
 import 'domain/repositories/expedition_repository.dart';
 import 'domain/repositories/game_clock_repository.dart';
@@ -26,11 +24,18 @@ import 'domain/use_cases/pets/claim_allowance_use_case.dart';
 import 'domain/use_cases/pets/feed_pet_use_case.dart';
 import 'domain/use_cases/pets/play_pet_use_case.dart';
 import 'domain/use_cases/pets/sleep_pet_use_case.dart';
+import 'domain/use_cases/shop/buy_item_use_case.dart';
+import 'domain/use_cases/shop/sell_item_use_case.dart';
 import 'ui/pets/viewmodels/pet_view_model.dart';
 import 'ui/pets/views/first_name_screen.dart';
 import 'ui/pets/views/pet_screen.dart';
 import 'ui/shared/app_shell_view_model.dart';
 import 'ui/shared/main_shell_screen.dart';
+import 'ui/shop/viewmodels/shop_view_model.dart';
+import 'ui/shop/viewmodels/wallet_view_model.dart';
+import 'ui/shop/views/shop_screen.dart';
+import 'ui/shop/views/wallet_screen.dart';
+import 'domain/models/pending_reward.dart';
 
 /// Singleton dependency container assembling all layers (NFR-ARS-04).
 /// Each repository has exactly one instance for the whole app.
@@ -223,9 +228,9 @@ ModuleAUi registerModuleA({
 
 ModuleBRepositories registerModuleBRepositories(StorageService storage) {
   return ModuleBRepositories(
-    shopRepository: _StubShopRepository(),
-    inventoryRepository: _StubInventoryRepository(),
-    walletRepository: _StubWalletRepository(),
+    shopRepository: ShopRepositoryImpl(),
+    inventoryRepository: InventoryRepositoryImpl(storage),
+    walletRepository: WalletRepositoryImpl(storage),
   );
 }
 
@@ -235,18 +240,41 @@ ModuleBUi registerModuleB({
   required ModuleCRepositories moduleC,
   required AchievementEvaluator achievementEvaluator,
 }) {
+  final buyItemUseCase = BuyItemUseCase(
+    shopRepository: moduleB.shopRepository,
+    inventoryRepository: moduleB.inventoryRepository,
+    walletRepository: moduleB.walletRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
+  final sellItemUseCase = SellItemUseCase(
+    inventoryRepository: moduleB.inventoryRepository,
+    walletRepository: moduleB.walletRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
+  final claimAllowanceUseCase = ClaimAllowanceUseCase(
+    gameClockRepository: moduleA.gameClockRepository,
+    walletRepository: moduleB.walletRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
+
+  final shopViewModel = ShopViewModel(
+    shopRepository: moduleB.shopRepository,
+    inventoryRepository: moduleB.inventoryRepository,
+    walletRepository: moduleB.walletRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    buyItemUseCase: buyItemUseCase,
+    sellItemUseCase: sellItemUseCase,
+  );
+
+  final walletViewModel = WalletViewModel(
+    walletRepository: moduleB.walletRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    claimAllowanceUseCase: claimAllowanceUseCase,
+  );
+
   return ModuleBUi(
-    shopTabBuilder: (_) => const _ModulePlaceholderScreen(
-      title: 'Toko',
-      subtitle: 'Modul B (UI-03) dikerjakan oleh Anggota B.',
-    ),
-    walletScreenBuilder: (_) => Scaffold(
-      appBar: AppBar(title: const Text('Dompet')),
-      body: const _ModulePlaceholderScreen(
-        title: 'Dompet',
-        subtitle: 'Modul B (UI-04) dikerjakan oleh Anggota B.',
-      ),
-    ),
+    shopTabBuilder: (_) => ShopScreen(viewModel: shopViewModel),
+    walletScreenBuilder: (_) => WalletScreen(viewModel: walletViewModel),
   );
 }
 
@@ -363,7 +391,7 @@ Future<AppDependencies> assembleDependencies({
 }
 
 // ---------------------------------------------------------------------------
-// Day 1 Placeholder Stubs (replaced as each member implements their module)
+// Placeholder Stubs for Module C
 // ---------------------------------------------------------------------------
 
 class _ModulePlaceholderScreen extends StatelessWidget {
@@ -390,184 +418,6 @@ class _ModulePlaceholderScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _StubShopRepository implements ShopRepository {
-  @override
-  Future<List<ShopItem>> fetchCatalog() async => [];
-
-  @override
-  Future<void> purchase(String itemId, int quantity) async {}
-}
-
-class _StubInventoryRepository implements InventoryRepository {
-  final _controller = StreamController<List<InventoryItem>>.broadcast();
-  List<InventoryItem> _items = [
-    InventoryItem(
-      itemId: GameRules.itemIdBiskuit,
-      name: GameRules.itemNameBiskuit,
-      type: ShopItemType.food,
-      price: GameRules.priceBiskuit,
-      quantity: GameRules.initialBiskuitCount,
-      acquiredHours: List.filled(
-        GameRules.initialBiskuitCount,
-        GameRules.initialHour,
-      ),
-    ),
-  ];
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  List<InventoryItem> getInventory() => List.unmodifiable(_items);
-
-  @override
-  Stream<List<InventoryItem>> watchInventory() => _controller.stream;
-
-  @override
-  int get totalItemCount =>
-      _items.fold<int>(0, (sum, item) => sum + item.quantity);
-
-  @override
-  bool hasItem(String itemId) =>
-      _items.any((item) => item.itemId == itemId && item.quantity > 0);
-
-  @override
-  InventoryItem? getItem(String itemId) {
-    for (final item in _items) {
-      if (item.itemId == itemId) return item;
-    }
-    return null;
-  }
-
-  @override
-  Future<void> addItem(ShopItem item, int quantity, int acquiredAtHour) async {
-    final existing = getItem(item.id);
-    if (existing == null) {
-      _items = [
-        ..._items,
-        InventoryItem(
-          itemId: item.id,
-          name: item.name,
-          type: item.type,
-          price: item.price,
-          quantity: quantity,
-          acquiredHours: List.filled(quantity, acquiredAtHour),
-        ),
-      ];
-    } else {
-      final updatedHours = [
-        ...existing.acquiredHours,
-        ...List.filled(quantity, acquiredAtHour),
-      ];
-      _items = [
-        for (final entry in _items)
-          entry.itemId == item.id
-              ? entry.copyWith(
-                  quantity: entry.quantity + quantity,
-                  acquiredHours: updatedHours,
-                )
-              : entry,
-      ];
-    }
-    _controller.add(getInventory());
-  }
-
-  @override
-  Future<void> consumeItem(String itemId, {int quantity = 1}) async {
-    final next = <InventoryItem>[];
-    for (final item in _items) {
-      if (item.itemId != itemId) {
-        next.add(item);
-        continue;
-      }
-      final remaining = item.quantity - quantity;
-      if (remaining > 0) {
-        final nextHours = item.acquiredHours.length > quantity
-            ? item.acquiredHours.sublist(quantity)
-            : List<int>.filled(remaining, GameRules.initialHour);
-        next.add(item.copyWith(quantity: remaining, acquiredHours: nextHours));
-      }
-    }
-    _items = next;
-    _controller.add(getInventory());
-  }
-
-  @override
-  Future<void> removeExpiredItems(int currentHour) async {
-    final next = <InventoryItem>[];
-    var changed = false;
-    for (final item in _items) {
-      if (item.itemId != GameRules.itemIdBiskuit) {
-        next.add(item);
-        continue;
-      }
-      final validHours = item.acquiredHours
-          .where((h) => currentHour - h < GameRules.biskuitExpiryHours)
-          .toList();
-      if (validHours.length != item.acquiredHours.length) {
-        changed = true;
-      }
-      if (validHours.isNotEmpty) {
-        next.add(
-          item.copyWith(
-            quantity: validHours.length,
-            acquiredHours: validHours,
-          ),
-        );
-      }
-    }
-    if (changed) {
-      _items = next;
-      _controller.add(getInventory());
-    }
-  }
-}
-
-class _StubWalletRepository implements WalletRepository {
-  final _balanceController = StreamController<int>.broadcast();
-  final _txController = StreamController<List<WalletTransaction>>.broadcast();
-  final List<WalletTransaction> _transactions = [];
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  int get balance =>
-      GameRules.initialCoins +
-      _transactions.fold<int>(0, (sum, tx) => sum + tx.amount);
-
-  @override
-  Stream<int> watchBalance() => _balanceController.stream;
-
-  @override
-  List<WalletTransaction> getTransactions() =>
-      List.unmodifiable(_transactions.reversed);
-
-  @override
-  Stream<List<WalletTransaction>> watchTransactions() => _txController.stream;
-
-  @override
-  Future<void> addTransaction({
-    required int hour,
-    required int amount,
-    required String description,
-  }) async {
-    if (balance + amount < 0) {
-      throw const InsufficientCoinsException();
-    }
-    _transactions.add(
-      WalletTransaction(
-        id: 'tx_${_transactions.length + 1}',
-        hour: hour,
-        amount: amount,
-        description: description,
-      ),
-    );
-    _balanceController.add(balance);
-    _txController.add(getTransactions());
   }
 }
 
