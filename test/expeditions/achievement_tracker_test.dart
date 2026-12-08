@@ -81,6 +81,25 @@ void main() {
     );
   });
 
+  test('evaluates adult growth when feeding increases care points', () async {
+    const adultPet = Pet(
+      id: 'pet-1',
+      name: 'Milo',
+      ageHours: GameRules.adultMinAgeHours,
+      carePoints: GameRules.adultMinCarePoints,
+    );
+
+    await tracker.onPetFed(
+      updatedPet: adultPet,
+      gaveMedicineToSickPet: false,
+    );
+
+    expect(
+      achievements.unlockedIds,
+      contains(GameRules.achievementIdTumbuhDewasa),
+    );
+  });
+
   test(
     'unlocks family and adult achievements only when requirements are met',
     () async {

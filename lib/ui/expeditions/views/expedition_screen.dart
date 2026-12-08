@@ -5,27 +5,124 @@ import 'package:flutter/material.dart';
 import '../../../domain/models/expedition.dart';
 import '../../../domain/models/pending_reward.dart';
 import '../../../domain/models/pet.dart';
+import '../../../domain/repositories/expedition_repository.dart';
+import '../../../domain/repositories/game_clock_repository.dart';
+import '../../../domain/repositories/pet_repository.dart';
+import '../../../domain/use_cases/expeditions/claim_reward_use_case.dart';
+import '../../../domain/use_cases/expeditions/start_expedition_use_case.dart';
 import '../view_models/expedition_view_model.dart';
 
-class ExpeditionScreen extends StatelessWidget {
+class ExpeditionTab extends StatefulWidget {
+  const ExpeditionTab({
+    super.key,
+    required this.expeditionRepository,
+    required this.petRepository,
+    required this.gameClockRepository,
+    required this.startExpeditionUseCase,
+    required this.claimRewardUseCase,
+  });
+
+  final ExpeditionRepository expeditionRepository;
+  final PetRepository petRepository;
+  final GameClockRepository gameClockRepository;
+  final StartExpeditionUseCase startExpeditionUseCase;
+  final ClaimRewardUseCase claimRewardUseCase;
+
+  @override
+  State<ExpeditionTab> createState() => _ExpeditionTabState();
+}
+
+class _ExpeditionTabState extends State<ExpeditionTab> {
+  late final ExpeditionViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = ExpeditionViewModel(
+      expeditionRepository: widget.expeditionRepository,
+      petRepository: widget.petRepository,
+      gameClockRepository: widget.gameClockRepository,
+      startExpeditionUseCase: widget.startExpeditionUseCase,
+      claimRewardUseCase: widget.claimRewardUseCase,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExpeditionScreen(viewModel: _viewModel);
+}
+
+class ExpeditionScreen extends StatefulWidget {
   const ExpeditionScreen({super.key, required this.viewModel});
 
   final ExpeditionViewModel viewModel;
 
   @override
+  State<ExpeditionScreen> createState() => _ExpeditionScreenState();
+}
+
+class _ExpeditionScreenState extends State<ExpeditionScreen> {
+  String? _lastActionError;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastActionError = widget.viewModel.state.actionError;
+    widget.viewModel.addListener(_showActionError);
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpeditionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.viewModel != widget.viewModel) {
+      oldWidget.viewModel.removeListener(_showActionError);
+      _lastActionError = widget.viewModel.state.actionError;
+      widget.viewModel.addListener(_showActionError);
+    }
+  }
+
+  void _showActionError() {
+    final error = widget.viewModel.state.actionError;
+    if (error == null) {
+      _lastActionError = null;
+      return;
+    }
+    if (error == _lastActionError) return;
+
+    _lastActionError = error;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(error),
+            onVisible: widget.viewModel.clearActionError,
+          ),
+        );
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.viewModel.removeListener(_showActionError);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: viewModel,
+      listenable: widget.viewModel,
       builder: (context, _) {
-        final state = viewModel.state;
+        final state = widget.viewModel.state;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (state.actionError != null)
-              _ActionError(
-                message: state.actionError!,
-                onDismiss: viewModel.clearActionError,
-              ),
             _petSelector(state.pets, state.selectedPetId),
             const SizedBox(height: 20),
             _sectionTitle(context, 'Destinasi'),
@@ -39,7 +136,7 @@ class ExpeditionScreen extends StatelessWidget {
             else if (state.loadError != null)
               _LoadError(
                 message: state.loadError!,
-                onRetry: viewModel.loadDestinations,
+                onRetry: widget.viewModel.loadDestinations,
               )
             else if (state.destinations.isEmpty)
               const _EmptyMessage(message: 'Belum ada destinasi tersedia.')
@@ -109,7 +206,9 @@ class ExpeditionScreen extends StatelessWidget {
           onChanged: pets.isEmpty
               ? null
               : (petId) {
-                  if (petId != null) unawaited(viewModel.selectPet(petId));
+                  if (petId != null) {
+                    unawaited(widget.viewModel.selectPet(petId));
+                  }
                 },
         ),
       ),
@@ -148,8 +247,9 @@ class ExpeditionScreen extends StatelessWidget {
               child: ElevatedButton.icon(
                 onPressed: !hasSelectedPet || isStartingExpedition
                     ? null
-                    : () =>
-                          unawaited(viewModel.startExpedition(destination.id)),
+                    : () => unawaited(
+                        widget.viewModel.startExpedition(destination.id),
+                      ),
                 icon: isStartingExpedition
                     ? const SizedBox(
                         width: 18,
@@ -175,7 +275,7 @@ class ExpeditionScreen extends StatelessWidget {
         trailing: FilledButton(
           onPressed: isClaiming
               ? null
-              : () => unawaited(viewModel.claimReward(reward.id)),
+              : () => unawaited(widget.viewModel.claimReward(reward.id)),
           child: isClaiming
               ? const SizedBox(
                   width: 18,
@@ -192,21 +292,6 @@ class ExpeditionScreen extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-    );
-  }
-}
-
-class _ActionError extends StatelessWidget {
-  const _ActionError({required this.message, required this.onDismiss});
-
-  final String message;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialBanner(
-      content: Text(message),
-      actions: [TextButton(onPressed: onDismiss, child: const Text('Tutup'))],
     );
   }
 }

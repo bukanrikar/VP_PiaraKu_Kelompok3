@@ -107,6 +107,7 @@ class ClaimRewardUseCase {
       }
     }
 
+    await _achievementEvaluator.onBalanceChanged();
     await _achievementEvaluator.onExpeditionRewardClaimed();
     return ExpeditionRewardClaimResult(
       coins: coins.toInt(),

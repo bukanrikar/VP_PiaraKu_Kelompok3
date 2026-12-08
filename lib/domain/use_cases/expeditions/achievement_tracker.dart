@@ -27,6 +27,9 @@ class AchievementTracker implements AchievementEvaluator {
     if (gaveMedicineToSickPet && updatedPet.status != PetStatus.sakit) {
       await _unlockAndReward(GameRules.achievementIdDokterHewan);
     }
+    if (updatedPet.stage == PetStage.dewasa) {
+      await _unlockAndReward(GameRules.achievementIdTumbuhDewasa);
+    }
   }
 
   @override

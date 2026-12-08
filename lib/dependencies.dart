@@ -1,16 +1,14 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
+import 'data/repositories/achievement_repository_impl.dart';
+import 'data/repositories/expedition_repository_impl.dart';
 import 'data/repositories/game_clock_repository_impl.dart';
 import 'data/repositories/inventory_repository_impl.dart';
 import 'data/repositories/pet_repository_impl.dart';
 import 'data/repositories/shop_repository_impl.dart';
 import 'data/repositories/wallet_repository_impl.dart';
+import 'data/services/expedition_service.dart';
 import 'data/services/storage_service.dart';
-import 'domain/models/achievement.dart';
-import 'domain/models/expedition.dart';
-import 'domain/models/pet.dart';
 import 'domain/repositories/achievement_repository.dart';
 import 'domain/repositories/expedition_repository.dart';
 import 'domain/repositories/game_clock_repository.dart';
@@ -18,6 +16,9 @@ import 'domain/repositories/inventory_repository.dart';
 import 'domain/repositories/pet_repository.dart';
 import 'domain/repositories/shop_repository.dart';
 import 'domain/repositories/wallet_repository.dart';
+import 'domain/use_cases/expeditions/achievement_tracker.dart';
+import 'domain/use_cases/expeditions/claim_reward_use_case.dart';
+import 'domain/use_cases/expeditions/start_expedition_use_case.dart';
 import 'domain/use_cases/pets/adopt_pet_use_case.dart';
 import 'domain/use_cases/pets/advance_time_use_case.dart';
 import 'domain/use_cases/pets/claim_allowance_use_case.dart';
@@ -29,13 +30,14 @@ import 'domain/use_cases/shop/sell_item_use_case.dart';
 import 'ui/pets/viewmodels/pet_view_model.dart';
 import 'ui/pets/views/first_name_screen.dart';
 import 'ui/pets/views/pet_screen.dart';
+import 'ui/expeditions/views/achievement_screen.dart';
+import 'ui/expeditions/views/expedition_screen.dart';
 import 'ui/shared/app_shell_view_model.dart';
 import 'ui/shared/main_shell_screen.dart';
 import 'ui/shop/viewmodels/shop_view_model.dart';
 import 'ui/shop/viewmodels/wallet_view_model.dart';
 import 'ui/shop/views/shop_screen.dart';
 import 'ui/shop/views/wallet_screen.dart';
-import 'domain/models/pending_reward.dart';
 
 /// Singleton dependency container assembling all layers (NFR-ARS-04).
 /// Each repository has exactly one instance for the whole app.
@@ -284,8 +286,11 @@ ModuleBUi registerModuleB({
 
 ModuleCRepositories registerModuleCRepositories(StorageService storage) {
   return ModuleCRepositories(
-    expeditionRepository: _StubExpeditionRepository(),
-    achievementRepository: _StubAchievementRepository(),
+    expeditionRepository: ExpeditionRepositoryImpl(
+      storageService: storage,
+      expeditionService: ExpeditionService(),
+    ),
+    achievementRepository: AchievementRepositoryImpl(storageService: storage),
   );
 }
 
@@ -294,7 +299,12 @@ AchievementEvaluator registerAchievementEvaluator({
   required ModuleBRepositories moduleB,
   required ModuleCRepositories moduleC,
 }) {
-  return const _NoOpAchievementEvaluator();
+  return AchievementTracker(
+    achievementRepository: moduleC.achievementRepository,
+    expeditionRepository: moduleC.expeditionRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    walletRepository: moduleB.walletRepository,
+  );
 }
 
 ModuleCUi registerModuleC({
@@ -303,14 +313,28 @@ ModuleCUi registerModuleC({
   required ModuleCRepositories moduleC,
   required AchievementEvaluator achievementEvaluator,
 }) {
+  final startExpeditionUseCase = StartExpeditionUseCase(
+    petRepository: moduleA.petRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    expeditionRepository: moduleC.expeditionRepository,
+  );
+  final claimRewardUseCase = ClaimRewardUseCase(
+    expeditionRepository: moduleC.expeditionRepository,
+    walletRepository: moduleB.walletRepository,
+    inventoryRepository: moduleB.inventoryRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
   return ModuleCUi(
-    expeditionsTabBuilder: (_) => const _ModulePlaceholderScreen(
-      title: 'Ekspedisi',
-      subtitle: 'Modul C (UI-05) dikerjakan oleh Anggota C.',
+    expeditionsTabBuilder: (_) => ExpeditionTab(
+      expeditionRepository: moduleC.expeditionRepository,
+      petRepository: moduleA.petRepository,
+      gameClockRepository: moduleA.gameClockRepository,
+      startExpeditionUseCase: startExpeditionUseCase,
+      claimRewardUseCase: claimRewardUseCase,
     ),
-    achievementsTabBuilder: (_) => const _ModulePlaceholderScreen(
-      title: 'Pencapaian',
-      subtitle: 'Modul C (UI-06) dikerjakan oleh Anggota C.',
+    achievementsTabBuilder: (_) => AchievementTab(
+      achievementRepository: moduleC.achievementRepository,
     ),
   );
 }
@@ -388,116 +412,4 @@ Future<AppDependencies> assembleDependencies({
     achievementsTabBuilder: moduleCUi.achievementsTabBuilder,
     walletScreenBuilder: moduleBUi.walletScreenBuilder,
   );
-}
-
-// ---------------------------------------------------------------------------
-// Placeholder Stubs for Module C
-// ---------------------------------------------------------------------------
-
-class _ModulePlaceholderScreen extends StatelessWidget {
-  const _ModulePlaceholderScreen({
-    required this.title,
-    required this.subtitle,
-  });
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Text(subtitle, textAlign: TextAlign.center),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StubExpeditionRepository implements ExpeditionRepository {
-  final _activeController = StreamController<List<Expedition>>.broadcast();
-  final _rewardController = StreamController<List<PendingReward>>.broadcast();
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  Future<List<ExpeditionDestination>> fetchDestinations() async => [];
-
-  @override
-  List<Expedition> getActiveExpeditions() => const [];
-
-  @override
-  Stream<List<Expedition>> watchActiveExpeditions() =>
-      _activeController.stream;
-
-  @override
-  List<PendingReward> getPendingRewards() => const [];
-
-  @override
-  Stream<List<PendingReward>> watchPendingRewards() => _rewardController.stream;
-
-  @override
-  int get claimedRewardsCount => 0;
-
-  @override
-  Future<void> addExpedition(Expedition expedition) async {}
-
-  @override
-  Future<List<Expedition>> completeFinishedExpeditions(int currentHour) async =>
-      const [];
-
-  @override
-  Future<Map<String, dynamic>> claimReward(String pendingRewardId) async =>
-      const {};
-}
-
-class _StubAchievementRepository implements AchievementRepository {
-  final _listController = StreamController<List<Achievement>>.broadcast();
-  final _unlockController = StreamController<Achievement>.broadcast();
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  List<Achievement> getAchievements() => const [];
-
-  @override
-  Stream<List<Achievement>> watchAchievements() => _listController.stream;
-
-  @override
-  Stream<Achievement> watchNewlyUnlocked() => _unlockController.stream;
-
-  @override
-  Future<Achievement?> unlockAchievement(String achievementId, int hour) async =>
-      null;
-}
-
-class _NoOpAchievementEvaluator implements AchievementEvaluator {
-  const _NoOpAchievementEvaluator();
-
-  @override
-  Future<void> onBalanceChanged() async {}
-
-  @override
-  Future<void> onClockAdvanced({required List<Pet> pets}) async {}
-
-  @override
-  Future<void> onExpeditionRewardClaimed() async {}
-
-  @override
-  Future<void> onPetAdopted({required int totalPets}) async {}
-
-  @override
-  Future<void> onPetFed({
-    required Pet updatedPet,
-    required bool gaveMedicineToSickPet,
-  }) async {}
 }

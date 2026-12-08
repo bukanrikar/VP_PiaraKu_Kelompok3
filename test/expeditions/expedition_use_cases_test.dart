@@ -151,6 +151,7 @@ void main() {
         expect(inventory.addedItems.single.item.id, GameRules.itemIdBiskuit);
         expect(inventory.addedItems.single.acquiredAtHour, 40);
         expect(expeditions.pendingRewards, isEmpty);
+        expect(evaluator.balanceChanged, isTrue);
         expect(evaluator.expeditionRewardClaimed, isTrue);
       },
     );
@@ -217,6 +218,7 @@ void main() {
       expect(expeditions.pendingRewards, hasLength(1));
       expect(wallet.transactions, isEmpty);
       expect(inventory.addedItems, isEmpty);
+      expect(evaluator.balanceChanged, isFalse);
       expect(evaluator.expeditionRewardClaimed, isFalse);
     });
   });
@@ -450,9 +452,12 @@ class _FakeInventoryRepository implements InventoryRepository {
 
 class _FakeAchievementEvaluator implements AchievementEvaluator {
   bool expeditionRewardClaimed = false;
+  bool balanceChanged = false;
 
   @override
-  Future<void> onBalanceChanged() async {}
+  Future<void> onBalanceChanged() async {
+    balanceChanged = true;
+  }
 
   @override
   Future<void> onClockAdvanced({required List<Pet> pets}) async {}
