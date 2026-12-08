@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'data/repositories/game_clock_repository_impl.dart';
+import 'data/repositories/pet_repository_impl.dart';
 import 'data/services/storage_service.dart';
 import 'domain/constants/game_rules.dart';
 import 'domain/models/achievement.dart';
@@ -18,6 +20,15 @@ import 'domain/repositories/inventory_repository.dart';
 import 'domain/repositories/pet_repository.dart';
 import 'domain/repositories/shop_repository.dart';
 import 'domain/repositories/wallet_repository.dart';
+import 'domain/use_cases/pets/adopt_pet_use_case.dart';
+import 'domain/use_cases/pets/advance_time_use_case.dart';
+import 'domain/use_cases/pets/claim_allowance_use_case.dart';
+import 'domain/use_cases/pets/feed_pet_use_case.dart';
+import 'domain/use_cases/pets/play_pet_use_case.dart';
+import 'domain/use_cases/pets/sleep_pet_use_case.dart';
+import 'ui/pets/viewmodels/pet_view_model.dart';
+import 'ui/pets/views/first_name_screen.dart';
+import 'ui/pets/views/pet_screen.dart';
 import 'ui/shared/app_shell_view_model.dart';
 import 'ui/shared/main_shell_screen.dart';
 
@@ -142,8 +153,8 @@ class ModuleCUi {
 
 ModuleARepositories registerModuleARepositories(StorageService storage) {
   return ModuleARepositories(
-    petRepository: _StubPetRepository(),
-    gameClockRepository: _StubGameClockRepository(),
+    petRepository: PetRepositoryImpl(storage),
+    gameClockRepository: GameClockRepositoryImpl(storage),
   );
 }
 
@@ -153,15 +164,56 @@ ModuleAUi registerModuleA({
   required ModuleCRepositories moduleC,
   required AchievementEvaluator achievementEvaluator,
 }) {
+  final advanceTimeUseCase = AdvanceTimeUseCase(
+    petRepository: moduleA.petRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    inventoryRepository: moduleB.inventoryRepository,
+    expeditionRepository: moduleC.expeditionRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
+  final feedPetUseCase = FeedPetUseCase(
+    petRepository: moduleA.petRepository,
+    inventoryRepository: moduleB.inventoryRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
+  final playPetUseCase = PlayPetUseCase(
+    petRepository: moduleA.petRepository,
+    inventoryRepository: moduleB.inventoryRepository,
+    walletRepository: moduleB.walletRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
+  final sleepPetUseCase = SleepPetUseCase(
+    advanceTimeUseCase: advanceTimeUseCase,
+  );
+  final adoptPetUseCase = AdoptPetUseCase(
+    petRepository: moduleA.petRepository,
+    walletRepository: moduleB.walletRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
+  final claimAllowanceUseCase = ClaimAllowanceUseCase(
+    gameClockRepository: moduleA.gameClockRepository,
+    walletRepository: moduleB.walletRepository,
+    achievementEvaluator: achievementEvaluator,
+  );
+
+  final petViewModel = PetViewModel(
+    petRepository: moduleA.petRepository,
+    gameClockRepository: moduleA.gameClockRepository,
+    inventoryRepository: moduleB.inventoryRepository,
+    feedPetUseCase: feedPetUseCase,
+    playPetUseCase: playPetUseCase,
+    sleepPetUseCase: sleepPetUseCase,
+    advanceTimeUseCase: advanceTimeUseCase,
+    adoptPetUseCase: adoptPetUseCase,
+    claimAllowanceUseCase: claimAllowanceUseCase,
+  );
+
   return ModuleAUi(
-    firstNameScreenBuilder: (_) => const _ModulePlaceholderScreen(
-      title: 'Nama Peliharaan Pertama',
-      subtitle: 'Modul A (UI-01) belum diimplementasikan.',
-    ),
-    petsTabBuilder: (_) => const _ModulePlaceholderScreen(
-      title: 'Peliharaan',
-      subtitle: 'Modul A (UI-02) belum diimplementasikan.',
-    ),
+    firstNameScreenBuilder: (_) => FirstNameScreen(viewModel: petViewModel),
+    petsTabBuilder: (_) => PetScreen(viewModel: petViewModel),
   );
 }
 
@@ -338,119 +390,6 @@ class _ModulePlaceholderScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _StubPetRepository implements PetRepository {
-  final _petsController = StreamController<List<Pet>>.broadcast();
-  final _selectedController = StreamController<String?>.broadcast();
-  final _startedController = StreamController<bool>.broadcast();
-  List<Pet> _pets = [];
-  String? _selectedId;
-  bool _hasStarted = false;
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  List<Pet> getPets() => List.unmodifiable(_pets);
-
-  @override
-  Stream<List<Pet>> watchPets() => _petsController.stream;
-
-  @override
-  bool get hasStartedGame => _hasStarted;
-
-  @override
-  Stream<bool> watchHasStartedGame() => _startedController.stream;
-
-  @override
-  String? get selectedPetId => _selectedId;
-
-  @override
-  Stream<String?> watchSelectedPetId() => _selectedController.stream;
-
-  @override
-  Future<void> selectPet(String petId) async {
-    _selectedId = petId;
-    _selectedController.add(_selectedId);
-  }
-
-  @override
-  Future<void> savePets(List<Pet> pets) async {
-    _pets = List.of(pets);
-    if (_pets.isNotEmpty) {
-      _hasStarted = true;
-      _startedController.add(true);
-    }
-    _petsController.add(getPets());
-  }
-
-  @override
-  Future<void> addPet(Pet pet) async {
-    _pets = [..._pets, pet];
-    _hasStarted = true;
-    _selectedId ??= pet.id;
-    _startedController.add(true);
-    _selectedController.add(_selectedId);
-    _petsController.add(getPets());
-  }
-
-  @override
-  Future<void> updatePet(Pet pet) async {
-    _pets = [for (final p in _pets) p.id == pet.id ? pet : p];
-    _petsController.add(getPets());
-  }
-
-  @override
-  Future<void> removePet(String petId) async {
-    _pets = _pets.where((p) => p.id != petId).toList();
-    if (_selectedId == petId) {
-      _selectedId = _pets.isEmpty ? null : _pets.first.id;
-      _selectedController.add(_selectedId);
-    }
-    _petsController.add(getPets());
-  }
-}
-
-class _StubGameClockRepository implements GameClockRepository {
-  final _hourController = StreamController<int>.broadcast();
-  final _stateController = StreamController<GameClockState>.broadcast();
-  GameClockState _state =
-      const GameClockState(currentHour: GameRules.initialHour);
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  int get currentHour => _state.currentHour;
-
-  @override
-  int get currentDay => _state.currentDay;
-
-  @override
-  GameClockState get state => _state;
-
-  @override
-  Stream<int> watchCurrentHour() => _hourController.stream;
-
-  @override
-  Stream<GameClockState> watchState() => _stateController.stream;
-
-  @override
-  Future<void> setHour(int hour) async {
-    _state = _state.copyWith(currentHour: hour);
-    _hourController.add(_state.currentHour);
-    _stateController.add(_state);
-  }
-
-  @override
-  Future<void> recordAllowanceClaimed(int day, int newStreak) async {
-    _state = _state.copyWith(
-      lastAllowanceClaimedDay: day,
-      allowanceStreak: newStreak,
-    );
-    _stateController.add(_state);
   }
 }
 

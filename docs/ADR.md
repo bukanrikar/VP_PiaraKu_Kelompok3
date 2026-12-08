@@ -65,3 +65,43 @@ Menyimpan integer `balance` terpisah di `SharedPreferences` di samping daftar tr
 
 **Consequences:**
 Setiap perubahan saldo wajib melalui `WalletRepository.addTransaction` (`FR-TKO-05`), dan `getTransactions()` memuat seluruh riwayat untuk menghitung saldo (aman karena skala data lokal kecil).
+
+---
+
+## ADR-4: Status dan Stage Peliharaan sebagai Derived Getters (NFR-ARS-08)
+Author: Anggota A
+
+**Context:**
+`NFR-ARS-08` dan `Section 3.3` menetapkan bahwa status kesehatan (`Sakit`, `Lapar`, `Lelah`, `Sehat`) dan tahap pertumbuhan (`Bayi`, `Remaja`, `Dewasa`) tidak boleh disimpan sebagai field terpisah, melainkan diturunkan dari statistik (`hunger`, `happiness`, `energy`, `ageHours`, `carePoints`).
+
+**Decision:**
+`Pet` di `lib/domain/models/pet.dart` mendefinisikan `PetStatus get status` dan `PetStage get stage` sebagai getter terkomputasi, serta `PetRepositoryImpl` hanya menyerialisasi angka mentah (`toJson`/`fromJson`) tanpa menyimpan `status` ataupun `stage`.
+
+**Rationale:**
+Sesuai *Flutter Design Patterns and Best Practices* (immutability & derived state) dan `NFR-ARS-08`, data yang dapat dihitung tidak boleh diduplikasi agar tidak terjadi state yang tidak konsisten setelah `Feed`, `Play`, atau `AdvanceTime`.
+
+**Rejected alternative:**
+Menyimpan enum `status` dan `stage` sebagai field di `Pet` dan memperbaruinya secara manual di setiap use case. Ditolak karena rawan terlupa pada salah satu jalur mutasi dan melanggar `NFR-ARS-08`.
+
+**Consequences:**
+Tidak ada biaya sinkronisasi status/stage pada mutasi apa pun; evaluasi status/stage terjadi secara deterministik dengan kompleksitas O(1) setiap kali diakses.
+
+---
+
+## ADR-5: Orkestrasi Jam-demi-Jam dan Pemisahan HasStartedGame pada Modul A
+Author: Anggota A
+
+**Context:**
+`FR-WKT-02` mensyaratkan 6 langkah berurutan untuk setiap 1 jam kemajuan waktu (termasuk saat `Sleep` +3 jam pada `FR-PET-04`), sedangkan `FR-PET-09` (`TC-06`) mengharuskan layar tetap menampilkan tombol adopsi gratis ketika semua peliharaan kabur tanpa kembali ke layar onboarding pertama (`UI-01`).
+
+**Decision:**
+`AdvanceTimeUseCase` mengeksekusi loop per 1 jam secara sekuensial agar ambang jam ke-24 (kabur), jam ke-48 (TW-05 biskuit kedaluwarsa), dan `endHour` ekspedisi (`FR-EKS-04`) diproses tepat pada waktunya. Selain itu, `PetRepositoryImpl` memisahkan flag `hasStartedGame` dari `pets.isEmpty` agar `MainShellScreen` hanya menampilkan `FirstNameScreen` saat game pertama kali dimulai.
+
+**Rationale:**
+Mengikuti aturan *business logic in use cases* (`NFR-ARS-05`) dari Flutter Guide to App Architecture sehingga `SleepPetUseCase` cukup mendelegasikan durasi 3 jam ke `AdvanceTimeUseCase` tanpa duplikasi logika.
+
+**Rejected alternative:**
+Mengalikan delta stat dengan `hours` sekaligus (mis. `hunger + 30` langsung) untuk `Sleep`. Ditolak karena dapat melewatkan jam tepat saat peliharaan kabur (`consecutiveSickHours == 24`), kedaluwarsa biskuit (`TW-05`), atau selesainya ekspedisi (`FR-EKS-04`).
+
+**Consequences:**
+Loop per jam sedikit lebih panjang untuk durasi besar, tetapi menjamin seluruh aturan `FR-WKT-02`, `FR-PET-09`, `FR-EKS-04`, dan `TW-05` tetap akurat pada tiap jam.
