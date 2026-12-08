@@ -12,6 +12,8 @@ class StorageService {
   static const String _transactionsKey = 'piaraku_transactions';
   static const String _inventoryKey = 'piaraku_inventory';
   static const String _inventoryInitKey = 'piaraku_inventory_initialized';
+  static const String _lastAllowanceDayKey = 'piaraku_last_allowance_day';
+  static const String _allowanceStreakKey = 'piaraku_allowance_streak';
 
   Future<void> saveTransactions(List<JsonMap> transactions) async {
     await _prefs.setString(_transactionsKey, jsonEncode(transactions));
@@ -39,5 +41,17 @@ class StorageService {
     if (raw == null || raw.isEmpty) return [];
     final decoded = jsonDecode(raw) as List<dynamic>;
     return decoded.map((e) => JsonMap.from(e as Map)).toList();
+  }
+
+  int? get lastAllowanceDay => _prefs.getInt(_lastAllowanceDayKey);
+
+  int get allowanceStreak => _prefs.getInt(_allowanceStreakKey) ?? 0;
+
+  Future<void> saveAllowanceState({
+    required int lastClaimedDay,
+    required int streak,
+  }) async {
+    await _prefs.setInt(_lastAllowanceDayKey, lastClaimedDay);
+    await _prefs.setInt(_allowanceStreakKey, streak);
   }
 }
