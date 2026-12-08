@@ -87,9 +87,11 @@ class WalletViewModel extends ChangeNotifier {
     );
     notifyListeners();
 
+    final prevBalance = _walletRepository.balance;
     final result = await _claimAllowanceUseCase.execute();
     _syncState();
-    if (result.accepted) {
+
+    if (_walletRepository.balance > prevBalance) {
       _state = _state.copyWith(
         isClaiming: false,
         successMessage: result.message,

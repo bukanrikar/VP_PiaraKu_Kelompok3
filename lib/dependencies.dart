@@ -35,6 +35,7 @@ import 'ui/shop/viewmodels/shop_view_model.dart';
 import 'ui/shop/viewmodels/wallet_view_model.dart';
 import 'ui/shop/views/shop_screen.dart';
 import 'ui/shop/views/wallet_screen.dart';
+import 'domain/models/pending_reward.dart';
 
 /// Singleton dependency container assembling all layers (NFR-ARS-04).
 /// Each repository has exactly one instance for the whole app.
@@ -454,7 +455,7 @@ class _StubExpeditionRepository implements ExpeditionRepository {
       const [];
 
   @override
-  Future> claimReward(String pendingRewardId) async =>
+  Future<Map<String, dynamic>> claimReward(String pendingRewardId) async =>
       const {};
 }
 
