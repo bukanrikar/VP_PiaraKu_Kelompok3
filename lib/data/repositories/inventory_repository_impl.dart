@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+import 'dart:convert';
 
 import '../../domain/constants/game_rules.dart';
 import '../../domain/models/inventory_item.dart';
@@ -6,115 +7,166 @@ import '../../domain/models/shop_item.dart';
 import '../../domain/repositories/inventory_repository.dart';
 import '../services/storage_service.dart';
 
-class InventoryRepositoryImpl extends ChangeNotifier
-    implements InventoryRepository {
-  InventoryRepositoryImpl(this._storageService) {
-    if (!_storageService.isInventoryInitialized) {
-      _items.add(
-        const InventoryItem(
-          itemId: 'biskuit',
-          name: 'Biskuit',
-          price: 10,
-          type: 'food',
-          hunger: 15,
-          quantity: GameRules.initialBiscuitCount,
-          acquiredHour: GameRules.initialHour,
+class InventoryRepositoryImpl implements InventoryRepository {
+  InventoryRepositoryImpl(this._storage);
+
+  static const String _storageKey = 'piaraku_inventory_v1';
+
+  final StorageService _storage;
+  final _controller = StreamController<List<InventoryItem>>.broadcast();
+  List<InventoryItem> _items = [];
+
+  @override
+  Future<void> init() async {
+    final raw = _storage.getString(_storageKey);
+    if (raw == null) {
+      _items = [
+        InventoryItem(
+          itemId: GameRules.itemIdBiskuit,
+          name: GameRules.itemNameBiskuit,
+          type: ShopItemType.food,
+          price: GameRules.priceBiskuit,
+          quantity: GameRules.initialBiskuitCount,
+          acquiredHours: List<int>.filled(
+            GameRules.initialBiskuitCount,
+            GameRules.initialHour,
+          ),
         ),
-      );
-      _storageService.saveInventory(_items.map((e) => e.toJson()).toList());
-      _storageService.setInventoryInitialized();
+      ];
+      await _persist();
     } else {
-      final saved = _storageService.loadInventory();
-      _items.addAll(saved.map(InventoryItem.fromJson));
-      _sortFifo();
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      _items = decoded
+          .map(
+            (e) => InventoryItem.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
+          .where((item) => item.quantity > 0)
+          .map((item) {
+            final sorted = [...item.acquiredHours]..sort();
+            return item.copyWith(acquiredHours: sorted);
+          })
+          .toList();
     }
+    _controller.add(getInventory());
   }
 
-  final StorageService _storageService;
-  final List<InventoryItem> _items = [];
-
-  void _sortFifo() {
-    _items.sort((a, b) => a.acquiredHour.compareTo(b.acquiredHour));
-  }
-
-  Future<void> _persistAndNotify() async {
-    await _storageService.saveInventory(_items.map((e) => e.toJson()).toList());
-    notifyListeners();
-  }
-
-  @override
-  List<InventoryItem> get items => List.unmodifiable(_items);
-
-  @override
-  int get totalCount => _items.fold(0, (sum, item) => sum + item.quantity);
-
-  @override
-  int countOf(String itemId) => _items
-      .where((item) => item.itemId == itemId)
-      .fold(0, (sum, item) => sum + item.quantity);
-
-  @override
-  bool get hasBola => countOf('bola') >= GameRules.maxBolaOwned;
-
-  @override
-  Future<void> addItem(
-    ShopItem item,
-    int quantity, {
-    required int acquiredHour,
-  }) async {
-    if (totalCount + quantity > GameRules.maxInventoryCapacity) {
-      throw StateError(GameRules.errInventoryFull);
-    }
-    if (item.id == 'bola' &&
-        countOf('bola') + quantity > GameRules.maxBolaOwned) {
-      throw StateError(GameRules.errMaxBola);
-    }
-
-    _items.add(
-      InventoryItem(
-        itemId: item.id,
-        name: item.name,
-        price: item.price,
-        type: item.type,
-        hunger: item.hunger,
-        quantity: quantity,
-        acquiredHour: acquiredHour,
-      ),
-    );
-    _sortFifo();
-    await _persistAndNotify();
+  Future<void> _persist() async {
+    final encoded = jsonEncode(_items.map((e) => e.toJson()).toList());
+    await _storage.setString(_storageKey, encoded);
   }
 
   @override
-  Future<void> removeOneFifo(String itemId) async {
-    final index = _items.indexWhere((item) => item.itemId == itemId);
-    if (index == -1) {
-      throw StateError('Item $itemId tidak ditemukan di tas');
-    }
+  List<InventoryItem> getInventory() => List.unmodifiable(_items);
 
-    final target = _items[index];
-    if (target.quantity > 1) {
-      _items[index] = target.copyWith(quantity: target.quantity - 1);
+  @override
+  Stream<List<InventoryItem>> watchInventory() => _controller.stream;
+
+  @override
+  int get totalItemCount =>
+      _items.fold<int>(0, (sum, item) => sum + item.quantity);
+
+  @override
+  bool hasItem(String itemId) =>
+      _items.any((item) => item.itemId == itemId && item.quantity > 0);
+
+  @override
+  InventoryItem? getItem(String itemId) {
+    for (final item in _items) {
+      if (item.itemId == itemId && item.quantity > 0) return item;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> addItem(ShopItem item, int quantity, int acquiredAtHour) async {
+    final existing = getItem(item.id);
+    if (existing == null) {
+      _items = [
+        ..._items,
+        InventoryItem(
+          itemId: item.id,
+          name: item.name,
+          type: item.type,
+          price: item.price,
+          quantity: quantity,
+          acquiredHours: List<int>.filled(quantity, acquiredAtHour),
+        ),
+      ];
     } else {
-      _items.removeAt(index);
+      final updatedHours = [
+        ...existing.acquiredHours,
+        ...List<int>.filled(quantity, acquiredAtHour),
+      ]..sort();
+      _items = [
+        for (final entry in _items)
+          entry.itemId == item.id
+              ? entry.copyWith(
+                  quantity: updatedHours.length,
+                  acquiredHours: updatedHours,
+                )
+              : entry,
+      ];
     }
-    await _persistAndNotify();
+    await _persist();
+    _controller.add(getInventory());
   }
 
   @override
-  Future<int> removeExpiredBiscuits(int currentHour) async {
-    int removedCount = 0;
-    _items.removeWhere((item) {
-      if (item.isExpiredAt(currentHour)) {
-        removedCount += item.quantity;
-        return true;
+  Future<void> consumeItem(String itemId, {int quantity = 1}) async {
+    final existing = getItem(itemId);
+    if (existing == null || existing.quantity < quantity) {
+      throw StateError(GameRules.msgOutOfStock);
+    }
+
+    final next = <InventoryItem>[];
+    for (final item in _items) {
+      if (item.itemId != itemId) {
+        next.add(item);
+        continue;
       }
-      return false;
-    });
-
-    if (removedCount > 0) {
-      await _persistAndNotify();
+      final remaining = item.quantity - quantity;
+      if (remaining > 0) {
+        final sortedHours = [...item.acquiredHours]..sort();
+        final nextHours = sortedHours.length > quantity
+            ? sortedHours.sublist(quantity)
+            : List<int>.filled(remaining, GameRules.initialHour);
+        next.add(item.copyWith(quantity: remaining, acquiredHours: nextHours));
+      }
     }
-    return removedCount;
+    _items = next;
+    await _persist();
+    _controller.add(getInventory());
+  }
+
+  @override
+  Future<void> removeExpiredItems(int currentHour) async {
+    final next = <InventoryItem>[];
+    var changed = false;
+
+    for (final item in _items) {
+      if (item.itemId != GameRules.itemIdBiskuit) {
+        next.add(item);
+        continue;
+      }
+      final validHours =
+          item.acquiredHours
+              .where((h) => currentHour - h < GameRules.biskuitExpiryHours)
+              .toList()
+            ..sort();
+      if (validHours.length != item.acquiredHours.length) {
+        changed = true;
+      }
+      if (validHours.isNotEmpty) {
+        next.add(
+          item.copyWith(quantity: validHours.length, acquiredHours: validHours),
+        );
+      }
+    }
+
+    if (changed) {
+      _items = next;
+      await _persist();
+      _controller.add(getInventory());
+    }
   }
 }

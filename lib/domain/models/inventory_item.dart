@@ -1,70 +1,70 @@
 import '../constants/game_rules.dart';
+import 'shop_item.dart';
 
 class InventoryItem {
-  final String itemId;
-  final String name;
-  final int price;
-  final String type;
-  final int? hunger;
-  final int quantity;
-  final int acquiredHour;
-
-  const InventoryItem({
+  InventoryItem({
     required this.itemId,
     required this.name,
-    required this.price,
     required this.type,
-    this.hunger,
+    required this.price,
     required this.quantity,
-    required this.acquiredHour,
-  });
+    List<int>? acquiredHours,
+  }) : acquiredHours = List.unmodifiable(
+          acquiredHours ?? List<int>.filled(quantity, GameRules.initialHour),
+        );
 
-  int get sellPrice => price ~/ 2;
+  final String itemId;
+  final String name;
+  final ShopItemType type;
+  final int price;
+  final int quantity;
+  final List<int> acquiredHours;
 
-  bool isExpiredAt(int currentHour) {
-    if (itemId != 'biskuit') return false;
-    return (currentHour - acquiredHour) >= GameRules.biscuitExpiryHours;
-  }
+  bool get isToy => type == ShopItemType.toy;
+  bool get isUsableForFeed => !isToy;
+  int get sellPrice => (price * GameRules.sellRefundRatio).floor();
 
   InventoryItem copyWith({
     String? itemId,
     String? name,
+    ShopItemType? type,
     int? price,
-    String? type,
-    int? hunger,
     int? quantity,
-    int? acquiredHour,
+    List<int>? acquiredHours,
   }) {
+    final nextQty = quantity ?? this.quantity;
     return InventoryItem(
       itemId: itemId ?? this.itemId,
       name: name ?? this.name,
-      price: price ?? this.price,
       type: type ?? this.type,
-      hunger: hunger ?? this.hunger,
-      quantity: quantity ?? this.quantity,
-      acquiredHour: acquiredHour ?? this.acquiredHour,
+      price: price ?? this.price,
+      quantity: nextQty,
+      acquiredHours: acquiredHours ?? this.acquiredHours,
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    'itemId': itemId,
-    'name': name,
-    'price': price,
-    'type': type,
-    'hunger': hunger,
-    'quantity': quantity,
-    'acquiredHour': acquiredHour,
-  };
+  Map<String, dynamic> toJson() {
+    return {
+      'itemId': itemId,
+      'name': name,
+      'type': type.value,
+      'price': price,
+      'quantity': quantity,
+      'acquiredHours': acquiredHours,
+    };
+  }
 
   factory InventoryItem.fromJson(Map<String, dynamic> json) {
+    final qty = (json['quantity'] as num).toInt();
+    final hoursRaw = json['acquiredHours'] as List<dynamic>?;
+    final hours = hoursRaw?.map((e) => (e as num).toInt()).toList();
     return InventoryItem(
       itemId: json['itemId'] as String,
       name: json['name'] as String,
-      price: json['price'] as int,
-      type: json['type'] as String,
-      hunger: json['hunger'] as int?,
-      quantity: json['quantity'] as int,
-      acquiredHour: json['acquiredHour'] as int,
+      type: ShopItemType.fromString(json['type'] as String),
+      price: (json['price'] as num).toInt(),
+      quantity: qty,
+      acquiredHours: hours,
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../domain/constants/game_rules.dart';
 import '../../../domain/models/inventory_item.dart';
 import '../../../domain/models/shop_item.dart';
+import '../viewmodels/shop_ui_state.dart';
 import '../viewmodels/shop_view_model.dart';
 
 class ShopScreen extends StatefulWidget {
@@ -28,7 +29,7 @@ class _ShopScreenState extends State<ShopScreen> {
   int _qtyFor(String itemId) => _quantities[itemId] ?? 1;
 
   void _changeQty(String itemId, int delta) {
-    if (itemId == 'bola') return;
+    if (itemId == GameRules.itemIdBola) return;
     final current = _qtyFor(itemId);
     final next = (current + delta).clamp(
       GameRules.minBuyQuantity,
@@ -99,7 +100,7 @@ class _ShopScreenState extends State<ShopScreen> {
     );
   }
 
-  Widget _buildCatalogTab(dynamic state) {
+  Widget _buildCatalogTab(ShopUiState state) {
     if (state.isLoadingCatalog) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -121,7 +122,7 @@ class _ShopScreenState extends State<ShopScreen> {
         itemCount: state.catalog.length,
         itemBuilder: (context, index) {
           final ShopItem item = state.catalog[index];
-          final bool isBola = item.id == 'bola';
+          final bool isBola = item.id == GameRules.itemIdBola;
           final bool bolaOwned = isBola && state.hasBola;
           final int qty = isBola ? 1 : _qtyFor(item.id);
           final int totalPrice = item.price * qty;
@@ -145,16 +146,15 @@ class _ShopScreenState extends State<ShopScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          item.hunger != null
-                              ? 'Harga: ${item.price} koin • Kenyang +${item.hunger}'
-                              : 'Harga: ${item.price} koin • Kategori: ${item.type}',
+                          'Harga: ${item.price} koin • ${item.effectDescription}',
                         ),
                       ],
                     ),
                   ),
                   if (!isBola) ...[
                     IconButton(
-                      onPressed: state.isProcessing || qty <= 1
+                      onPressed:
+                          state.isProcessing || qty <= GameRules.minBuyQuantity
                           ? null
                           : () => _changeQty(item.id, -1),
                       icon: const Icon(Icons.remove_circle_outline),
@@ -164,7 +164,8 @@ class _ShopScreenState extends State<ShopScreen> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     IconButton(
-                      onPressed: state.isProcessing || qty >= 5
+                      onPressed:
+                          state.isProcessing || qty >= GameRules.maxBuyQuantity
                           ? null
                           : () => _changeQty(item.id, 1),
                       icon: const Icon(Icons.add_circle_outline),
@@ -186,7 +187,7 @@ class _ShopScreenState extends State<ShopScreen> {
     );
   }
 
-  Widget _buildInventoryTab(dynamic state) {
+  Widget _buildInventoryTab(ShopUiState state) {
     if (state.inventory.isEmpty) {
       return const Center(
         child: Text('Tas masih kosong. Beli barang di Katalog Toko!'),
@@ -198,9 +199,14 @@ class _ShopScreenState extends State<ShopScreen> {
       itemCount: state.inventory.length,
       itemBuilder: (context, index) {
         final InventoryItem item = state.inventory[index];
-        final bool expired = item.isExpiredAt(state.currentHour);
-        final int ageHours = state.currentHour - item.acquiredHour;
-        final int remainingHours = (GameRules.biscuitExpiryHours - ageHours)
+        final bool isBiskuit = item.itemId == GameRules.itemIdBiskuit;
+        final int oldestHour = item.acquiredHours.isNotEmpty
+            ? item.acquiredHours.first
+            : GameRules.initialHour;
+        final int ageHours = state.currentHour - oldestHour;
+        final bool oldestExpired =
+            isBiskuit && ageHours >= GameRules.biskuitExpiryHours;
+        final int remainingHours = (GameRules.biskuitExpiryHours - ageHours)
             .clamp(0, 48);
 
         return Card(
@@ -208,17 +214,21 @@ class _ShopScreenState extends State<ShopScreen> {
           child: ListTile(
             title: Text('${item.name} (×${item.quantity})'),
             subtitle: Text(
-              item.itemId == 'biskuit'
-                  ? (expired
-                        ? 'Status: Basi (lewat 48 jam)'
-                        : 'Masuk jam ke-${item.acquiredHour} • Sisa segar: $remainingHours jam')
-                  : 'Masuk jam ke-${item.acquiredHour} • Harga jual: +${item.sellPrice} koin',
+              isBiskuit
+                  ? (oldestExpired
+                        ? 'Unit tertua: Basi (lewat 48 jam)'
+                        : 'FIFO tertua jam ke-$oldestHour • Sisa segar: $remainingHours jam')
+                  : 'Harga jual satuan: +${item.sellPrice} koin',
             ),
             trailing: ElevatedButton(
-              onPressed: state.isProcessing || expired
+              onPressed: state.isProcessing || oldestExpired
                   ? null
-                  : () => widget.viewModel.sellItem(item),
-              child: Text(expired ? 'Basi' : 'Jual (+${item.sellPrice})'),
+                  : () => widget.viewModel.sellItem(
+                      item.itemId,
+                      itemName: item.name,
+                      sellPrice: item.sellPrice,
+                    ),
+              child: Text(oldestExpired ? 'Basi' : 'Jual (+${item.sellPrice})'),
             ),
           ),
         );

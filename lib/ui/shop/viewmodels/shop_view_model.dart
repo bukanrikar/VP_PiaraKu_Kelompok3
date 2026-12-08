@@ -1,8 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../domain/constants/game_rules.dart';
-import '../../../domain/models/inventory_item.dart';
 import '../../../domain/models/shop_item.dart';
+import '../../../domain/repositories/game_clock_repository.dart';
 import '../../../domain/repositories/inventory_repository.dart';
 import '../../../domain/repositories/shop_repository.dart';
 import '../../../domain/repositories/wallet_repository.dart';
@@ -15,47 +17,52 @@ class ShopViewModel extends ChangeNotifier {
     required ShopRepository shopRepository,
     required InventoryRepository inventoryRepository,
     required WalletRepository walletRepository,
+    required GameClockRepository gameClockRepository,
     required BuyItemUseCase buyItemUseCase,
     required SellItemUseCase sellItemUseCase,
-    int initialHour = GameRules.initialHour,
   }) : _shopRepository = shopRepository,
        _inventoryRepository = inventoryRepository,
        _walletRepository = walletRepository,
+       _gameClockRepository = gameClockRepository,
        _buyItemUseCase = buyItemUseCase,
        _sellItemUseCase = sellItemUseCase,
        _state = ShopUiState(
          coins: walletRepository.balance,
-         inventory: inventoryRepository.items,
-         totalInventoryCount: inventoryRepository.totalCount,
-         hasBola: inventoryRepository.hasBola,
-         currentHour: initialHour,
+         inventory: inventoryRepository.getInventory(),
+         totalInventoryCount: inventoryRepository.totalItemCount,
+         hasBola: inventoryRepository.hasItem(GameRules.itemIdBola),
+         currentHour: gameClockRepository.currentHour,
        ) {
-    _walletRepository.addListener(_syncFromRepositories);
-    _inventoryRepository.addListener(_syncFromRepositories);
+    _subscriptions.add(
+      _walletRepository.watchBalance().listen((_) => _syncState()),
+    );
+    _subscriptions.add(
+      _inventoryRepository.watchInventory().listen((_) => _syncState()),
+    );
+    _subscriptions.add(
+      _gameClockRepository.watchCurrentHour().listen((_) => _syncState()),
+    );
   }
 
   final ShopRepository _shopRepository;
   final InventoryRepository _inventoryRepository;
   final WalletRepository _walletRepository;
+  final GameClockRepository _gameClockRepository;
   final BuyItemUseCase _buyItemUseCase;
   final SellItemUseCase _sellItemUseCase;
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
 
   ShopUiState _state;
   ShopUiState get state => _state;
 
-  void _syncFromRepositories() {
+  void _syncState() {
     _state = _state.copyWith(
       coins: _walletRepository.balance,
-      inventory: _inventoryRepository.items,
-      totalInventoryCount: _inventoryRepository.totalCount,
-      hasBola: _inventoryRepository.hasBola,
+      inventory: _inventoryRepository.getInventory(),
+      totalInventoryCount: _inventoryRepository.totalItemCount,
+      hasBola: _inventoryRepository.hasItem(GameRules.itemIdBola),
+      currentHour: _gameClockRepository.currentHour,
     );
-    notifyListeners();
-  }
-
-  void syncCurrentHour(int hour) {
-    if (_state.currentHour == hour) return;
-    _state = _state.copyWith(currentHour: hour);
     notifyListeners();
   }
 
@@ -66,12 +73,15 @@ class ShopViewModel extends ChangeNotifier {
   }
 
   String _mapError(Object error) {
+    if (error is InsufficientCoinsException) {
+      return GameRules.msgInsufficientCoins;
+    }
     final raw = error.toString();
     if (raw.contains('shop_unavailable')) {
-      return GameRules.errShopUnavailable;
+      return GameRules.msgShopUnavailable;
     }
     if (raw.contains('shop_busy')) {
-      return GameRules.errShopBusy;
+      return GameRules.msgShopBusy;
     }
     return raw
         .replaceFirst('Bad state: ', '')
@@ -96,10 +106,8 @@ class ShopViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> buyItem(ShopItem item, int quantity, {int? hour}) async {
+  Future<void> buyItem(ShopItem item, int quantity) async {
     if (_state.isProcessing) return;
-    final activeHour = hour ?? _state.currentHour;
-
     _state = _state.copyWith(
       isProcessing: true,
       clearError: true,
@@ -108,7 +116,12 @@ class ShopViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _buyItemUseCase.execute(item, quantity, currentHour: activeHour);
+      await _buyItemUseCase.execute(
+        item,
+        quantity,
+        currentHour: _gameClockRepository.currentHour,
+      );
+      _syncState();
       _state = _state.copyWith(
         isProcessing: false,
         successMessage: 'Berhasil membeli ${item.name} ×$quantity',
@@ -119,10 +132,12 @@ class ShopViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> sellItem(InventoryItem item, {int? hour}) async {
+  Future<void> sellItem(
+    String itemId, {
+    required String itemName,
+    required int sellPrice,
+  }) async {
     if (_state.isProcessing) return;
-    final activeHour = hour ?? _state.currentHour;
-
     _state = _state.copyWith(
       isProcessing: true,
       clearError: true,
@@ -131,11 +146,14 @@ class ShopViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _sellItemUseCase.execute(item, currentHour: activeHour);
+      await _sellItemUseCase.execute(
+        itemId,
+        currentHour: _gameClockRepository.currentHour,
+      );
+      _syncState();
       _state = _state.copyWith(
         isProcessing: false,
-        successMessage:
-            'Berhasil menjual ${item.name} (+${item.sellPrice} koin)',
+        successMessage: 'Berhasil menjual $itemName (+$sellPrice koin)',
       );
     } catch (e) {
       _state = _state.copyWith(isProcessing: false, errorMessage: _mapError(e));
@@ -145,8 +163,9 @@ class ShopViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    _walletRepository.removeListener(_syncFromRepositories);
-    _inventoryRepository.removeListener(_syncFromRepositories);
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
     super.dispose();
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/constants/game_rules.dart';
 import '../viewmodels/wallet_view_model.dart';
 
 class WalletScreen extends StatelessWidget {
@@ -13,6 +14,8 @@ class WalletScreen extends StatelessWidget {
       listenable: viewModel,
       builder: (context, _) {
         final state = viewModel.state;
+        final bool unlocked =
+            state.currentDay >= GameRules.allowanceFirstClaimDay;
 
         return Scaffold(
           appBar: AppBar(title: const Text('Dompet Koin')),
@@ -38,7 +41,9 @@ class WalletScreen extends StatelessWidget {
                       child: ListTile(
                         leading: const Icon(Icons.monetization_on, size: 36),
                         title: const Text('Saldo Saat Ini'),
-                        subtitle: Text('Jam Game ke-${state.currentHour}'),
+                        subtitle: Text(
+                          'Hari ke-${state.currentDay} (Jam ke-${state.currentHour})',
+                        ),
                         trailing: Text(
                           '${state.balance} Koin',
                           style: const TextStyle(
@@ -67,7 +72,9 @@ class WalletScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Streak: ${state.currentStreak} hari • Hadiah berikutnya: +${state.nextAllowanceAmount} koin',
+                                    unlocked
+                                        ? 'Streak: ${state.currentStreak} hari • Hadiah berikutnya: +${state.nextAllowanceAmount} koin'
+                                        : 'Tersedia mulai Hari 2 (Jam 24)',
                                   ),
                                 ],
                               ),
@@ -76,12 +83,14 @@ class WalletScreen extends StatelessWidget {
                             ElevatedButton(
                               onPressed:
                                   state.canClaimAllowance && !state.isClaiming
-                                  ? () => viewModel.claimAllowance()
+                                  ? viewModel.claimAllowance
                                   : null,
                               child: Text(
-                                state.canClaimAllowance
-                                    ? 'Klaim (+${state.nextAllowanceAmount})'
-                                    : 'Sudah Diklaim',
+                                !unlocked
+                                    ? 'Hari 2'
+                                    : (state.canClaimAllowance
+                                          ? 'Klaim (+${state.nextAllowanceAmount})'
+                                          : 'Sudah Diklaim'),
                               ),
                             ),
                           ],

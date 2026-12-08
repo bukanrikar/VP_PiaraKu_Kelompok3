@@ -1,17 +1,31 @@
-# piaraku
+# PiaraKu
 
-A new Flutter project.
+Aplikasi peliharaan virtual berbasis Flutter dengan arsitektur MVVM + Data Layer (Visual Programming Modul 3).
 
-## Getting Started
+## Anggota Kelompok & Pembagian Modul
 
-This project is a starting point for a Flutter application.
+| Modul | Pemilik | Ruang Lingkup |
+| --- | --- | --- |
+| Shared (Day 1) | Semua Anggota | `game_rules.dart`, `domain/models/`, `domain/repositories/`, `storage_service.dart`, `ui/shared/`, `dependencies.dart`, `main.dart` |
+| Modul A (Pets & Time) | Anggota A | `use_cases/pets/`, `pet_repository_impl.dart`, `game_clock_repository_impl.dart`, `ui/pets/`, `test/pets/` |
+| Modul B (Shop & Wallet) | Anggota B | `use_cases/shop/`, `shop_service.dart`, `shop/inventory/wallet_repository_impl.dart`, `ui/shop/`, `test/shop/` |
+| Modul C (Expeditions & Achievements) | Anggota C | `use_cases/expeditions/`, `expedition_service.dart`, `expedition/achievement_repository_impl.dart`, `ui/expeditions/`, `test/expeditions/` |
 
-A few resources to get you started if this is your first Flutter project:
+## Kode Twist
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- **TW-05 (Expiring biscuits)**: Biskuit hilang dari inventaris 48 jam setelah masuk (2 biskuit awal masuk pada Jam 0).
+- **TW-09 (Claimable allowance)**: Uang saku diklaim manual oleh pemain per hari (mulai Hari 2 / Jam 24), dengan bonus beruntun +5/hari hingga maksimal +25.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Cara Menjalankan Aplikasi
+
+```bash
+flutter pub get
+flutter run
+```
+
+## Cara Menjalankan Pengujian
+
+```bash
+flutter analyze
+flutter test
+```

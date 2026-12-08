@@ -1,5 +1,5 @@
 import '../../constants/game_rules.dart';
-import '../../models/inventory_item.dart';
+import '../../repositories/achievement_repository.dart';
 import '../../repositories/inventory_repository.dart';
 import '../../repositories/wallet_repository.dart';
 
@@ -7,27 +7,38 @@ class SellItemUseCase {
   SellItemUseCase({
     required InventoryRepository inventoryRepository,
     required WalletRepository walletRepository,
+    AchievementEvaluator? achievementEvaluator,
   }) : _inventoryRepository = inventoryRepository,
-       _walletRepository = walletRepository;
+       _walletRepository = walletRepository,
+       _achievementEvaluator = achievementEvaluator;
 
   final InventoryRepository _inventoryRepository;
   final WalletRepository _walletRepository;
+  final AchievementEvaluator? _achievementEvaluator;
 
-  Future<void> execute(InventoryItem item, {required int currentHour}) async {
-    if (_inventoryRepository.countOf(item.itemId) <= 0) {
-      throw StateError('Barang tidak ada di tas');
+  Future<void> execute(String itemId, {required int currentHour}) async {
+    final item = _inventoryRepository.getItem(itemId);
+    if (item == null || item.quantity <= 0) {
+      throw StateError(GameRules.msgOutOfStock);
     }
 
-    if (item.isExpiredAt(currentHour)) {
-      throw StateError('Biskuit sudah basi dan tidak bisa dijual');
+    if (item.itemId == GameRules.itemIdBiskuit &&
+        item.acquiredHours.isNotEmpty) {
+      final oldestHour = item.acquiredHours.first;
+      if (currentHour - oldestHour >= GameRules.biskuitExpiryHours) {
+        throw StateError(
+          'Biskuit sudah basi (lewat 48 jam) dan tidak bisa dijual',
+        );
+      }
     }
 
-    await _inventoryRepository.removeOneFifo(item.itemId);
-
+    final refund = item.sellPrice;
+    await _inventoryRepository.consumeItem(itemId, quantity: 1);
     await _walletRepository.addTransaction(
       hour: currentHour,
-      amount: item.sellPrice,
-      description: GameRules.txSellItem(item.name),
+      amount: refund,
+      description: GameRules.txSell(item.name),
     );
+    await _achievementEvaluator?.onBalanceChanged();
   }
 }

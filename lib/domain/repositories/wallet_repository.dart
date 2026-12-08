@@ -1,29 +1,27 @@
+import 'dart:async';
+
 import '../models/wallet_transaction.dart';
 
-abstract class WalletRepository {
-  int get balance;
-  List<WalletTransaction> get allTransactions;
-  List<WalletTransaction> get recentTransactions;
+/// Exception thrown when a coin deduction would make balance negative (FR-TKO-07).
+class InsufficientCoinsException implements Exception {
+  const InsufficientCoinsException();
+}
 
-  int? get lastAllowanceDay;
-  int get allowanceStreak;
-  bool canClaimAllowance(int currentHour);
-  int effectiveStreakAt(int currentHour);
-  int nextAllowanceAmount(int currentHour);
+/// Inter-module contract owning coins and transaction history (NFR-ARS-06, NFR-ARS-07).
+/// Balance is computed from [GameRules.initialCoins] + sum of all transactions (FR-TKO-06).
+/// Implemented by Member 2 (`WalletRepositoryImpl`).
+abstract class WalletRepository {
+  Future<void> init();
+
+  Stream<int> watchBalance();
+  int get balance;
+
+  Stream<List<WalletTransaction>> watchTransactions();
+  List<WalletTransaction> getTransactions();
 
   Future<void> addTransaction({
     required int hour,
     required int amount,
     required String description,
   });
-
-  Future<void> claimAllowance({
-    required int hour,
-    required int amount,
-    required int claimedDay,
-    required int newStreak,
-  });
-
-  void addListener(void Function() listener);
-  void removeListener(void Function() listener);
 }

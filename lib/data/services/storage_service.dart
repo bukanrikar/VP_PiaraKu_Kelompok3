@@ -1,57 +1,31 @@
-import 'dart:convert';
-
 import 'package:shared_preferences/shared_preferences.dart';
-
-typedef JsonMap = Map<String, dynamic>;
-
 class StorageService {
-  StorageService(this._prefs);
+  StorageService([SharedPreferences? prefs]) : _prefs = prefs;
 
-  final SharedPreferences _prefs;
+  SharedPreferences? _prefs;
 
-  static const String _transactionsKey = 'piaraku_transactions';
-  static const String _inventoryKey = 'piaraku_inventory';
-  static const String _inventoryInitKey = 'piaraku_inventory_initialized';
-  static const String _lastAllowanceDayKey = 'piaraku_last_allowance_day';
-  static const String _allowanceStreakKey = 'piaraku_allowance_streak';
-
-  Future<void> saveTransactions(List<JsonMap> transactions) async {
-    await _prefs.setString(_transactionsKey, jsonEncode(transactions));
+  Future<void> init() async {
+    _prefs ??= await SharedPreferences.getInstance();
   }
 
-  List<JsonMap> loadTransactions() {
-    final raw = _prefs.getString(_transactionsKey);
-    if (raw == null || raw.isEmpty) return [];
-    final decoded = jsonDecode(raw) as List<dynamic>;
-    return decoded.map((e) => JsonMap.from(e as Map)).toList();
+  SharedPreferences get _instance {
+    final prefs = _prefs;
+    if (prefs == null) {
+      throw StateError('StorageService.init() must be called before use.');
+    }
+    return prefs;
   }
 
-  bool get isInventoryInitialized => _prefs.getBool(_inventoryInitKey) ?? false;
+  String? getString(String key) => _instance.getString(key);
+  Future<bool> setString(String key, String value) =>
+      _instance.setString(key, value);
 
-  Future<void> setInventoryInitialized() async {
-    await _prefs.setBool(_inventoryInitKey, true);
-  }
+  int? getInt(String key) => _instance.getInt(key);
+  Future<bool> setInt(String key, int value) => _instance.setInt(key, value);
 
-  Future<void> saveInventory(List<JsonMap> items) async {
-    await _prefs.setString(_inventoryKey, jsonEncode(items));
-  }
+  bool? getBool(String key) => _instance.getBool(key);
+  Future<bool> setBool(String key, bool value) =>
+      _instance.setBool(key, value);
 
-  List<JsonMap> loadInventory() {
-    final raw = _prefs.getString(_inventoryKey);
-    if (raw == null || raw.isEmpty) return [];
-    final decoded = jsonDecode(raw) as List<dynamic>;
-    return decoded.map((e) => JsonMap.from(e as Map)).toList();
-  }
-
-  int? get lastAllowanceDay => _prefs.getInt(_lastAllowanceDayKey);
-
-  int get allowanceStreak => _prefs.getInt(_allowanceStreakKey) ?? 0;
-
-  Future<void> saveAllowanceState({
-    required int lastClaimedDay,
-    required int streak,
-  }) async {
-    await _prefs.setInt(_lastAllowanceDayKey, lastClaimedDay);
-    await _prefs.setInt(_allowanceStreakKey, streak);
-  }
+  Future<bool> remove(String key) => _instance.remove(key);
 }

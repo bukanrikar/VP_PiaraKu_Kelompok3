@@ -5,6 +5,7 @@ class WalletUiState {
   final int balance;
   final List<WalletTransaction> recentTransactions;
   final int currentHour;
+  final int currentDay;
   final bool canClaimAllowance;
   final int currentStreak;
   final int nextAllowanceAmount;
@@ -16,9 +17,10 @@ class WalletUiState {
     this.balance = GameRules.initialCoins,
     this.recentTransactions = const [],
     this.currentHour = GameRules.initialHour,
-    this.canClaimAllowance = true,
+    this.currentDay = 1,
+    this.canClaimAllowance = false,
     this.currentStreak = 0,
-    this.nextAllowanceAmount = GameRules.baseAllowance,
+    this.nextAllowanceAmount = GameRules.dailyAllowanceCoins,
     this.isClaiming = false,
     this.errorMessage,
     this.successMessage,
@@ -28,6 +30,7 @@ class WalletUiState {
     int? balance,
     List<WalletTransaction>? recentTransactions,
     int? currentHour,
+    int? currentDay,
     bool? canClaimAllowance,
     int? currentStreak,
     int? nextAllowanceAmount,
@@ -41,6 +44,7 @@ class WalletUiState {
       balance: balance ?? this.balance,
       recentTransactions: recentTransactions ?? this.recentTransactions,
       currentHour: currentHour ?? this.currentHour,
+      currentDay: currentDay ?? this.currentDay,
       canClaimAllowance: canClaimAllowance ?? this.canClaimAllowance,
       currentStreak: currentStreak ?? this.currentStreak,
       nextAllowanceAmount: nextAllowanceAmount ?? this.nextAllowanceAmount,

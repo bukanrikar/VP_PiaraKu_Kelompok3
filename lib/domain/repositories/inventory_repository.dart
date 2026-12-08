@@ -1,21 +1,23 @@
+import 'dart:async';
+
 import '../models/inventory_item.dart';
 import '../models/shop_item.dart';
 
+/// Inter-module contract owning player inventory (NFR-ARS-06, NFR-ARS-07).
+/// Implemented by Member 2 (`InventoryRepositoryImpl`).
 abstract class InventoryRepository {
-  List<InventoryItem> get items;
-  int get totalCount;
-  int countOf(String itemId);
-  bool get hasBola;
+  Future<void> init();
 
-  Future<void> addItem(
-    ShopItem item,
-    int quantity, {
-    required int acquiredHour,
-  });
+  Stream<List<InventoryItem>> watchInventory();
+  List<InventoryItem> getInventory();
 
-  Future<void> removeOneFifo(String itemId);
-  Future<int> removeExpiredBiscuits(int currentHour);
+  int get totalItemCount;
+  bool hasItem(String itemId);
+  InventoryItem? getItem(String itemId);
 
-  void addListener(void Function() listener);
-  void removeListener(void Function() listener);
+  Future<void> addItem(ShopItem item, int quantity, int acquiredAtHour);
+  Future<void> consumeItem(String itemId, {int quantity = 1});
+
+  /// TW-05: Removes Biskuit units whose age >= [GameRules.biskuitExpiryHours].
+  Future<void> removeExpiredItems(int currentHour);
 }
