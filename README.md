@@ -7,9 +7,9 @@ Aplikasi peliharaan virtual berbasis Flutter dengan arsitektur MVVM + Data Layer
 | Modul | Pemilik | Ruang Lingkup |
 | --- | --- | --- |
 | Shared (Day 1) | Semua Anggota | `game_rules.dart`, `domain/models/`, `domain/repositories/`, `storage_service.dart`, `ui/shared/`, `dependencies.dart`, `main.dart` |
-| Modul A (Pets & Time) | Anggota A | `use_cases/pets/`, `pet_repository_impl.dart`, `game_clock_repository_impl.dart`, `ui/pets/`, `test/pets/` |
-| Modul B (Shop & Wallet) | Anggota B | `use_cases/shop/`, `shop_service.dart`, `shop/inventory/wallet_repository_impl.dart`, `ui/shop/`, `test/shop/` |
-| Modul C (Expeditions & Achievements) | Anggota C | `use_cases/expeditions/`, `expedition_service.dart`, `expedition/achievement_repository_impl.dart`, `ui/expeditions/`, `test/expeditions/` |
+| Modul A (Pets & Time) | Richardo | `use_cases/pets/`, `pet_repository_impl.dart`, `game_clock_repository_impl.dart`, `ui/pets/`, `test/pets/` |
+| Modul B (Shop & Wallet) | Justin | `use_cases/shop/`, `shop_service.dart`, `shop/inventory/wallet_repository_impl.dart`, `ui/shop/`, `test/shop/` |
+| Modul C (Expeditions & Achievements) | Ilham | `use_cases/expeditions/`, `expedition_service.dart`, `expedition/achievement_repository_impl.dart`, `ui/expeditions/`, `test/expeditions/` |
 
 ## Kode Twist
 
